@@ -1,0 +1,719 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Anatomy of an IPL Chase</title>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+
+  <style>
+    body { margin: 0; background: #fafaf8; color: #252a26; font-family: Arial, sans-serif; }
+    header { max-width: 1000px; margin: auto; padding: 45px 25px 30px; border-bottom: 2px solid #376a51; }
+    header h1 { font-family: Georgia, serif; font-size: 38px; font-weight: normal; margin: 0 0 15px; }
+    header p { max-width: 700px; color: #555e57; font-size: 15px; line-height: 1.7; margin: 0; }
+    main { max-width: 1000px; margin: auto; padding: 0 25px; }
+    .card { padding: 35px 0 40px; border-bottom: 1px solid #d8ddd6; }
+    .card h2 { font-size: 22px; margin: 0 0 15px; }
+    .card p { color: #606861; font-size: 14px; line-height: 1.7; margin-bottom: 20px; }
+    .plot { position: relative; }
+    .plot svg { width: 100%; height: auto; display: block; }
+    .axis text { fill: #626b64; font-size: 12px; }
+    .axis path, .axis line { stroke: #b7c0b8; }
+    .tip { position: absolute; display: none; background: #252a26; color: white; padding: 10px 14px; font-size: 13px; line-height: 1.6; white-space: pre-line; pointer-events: none; z-index: 10; }
+    .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin: 20px 0; }
+    select, button { padding: 7px 10px; border: 1px solid #b7c0b8; background: white; color: #252a26; font-size: 13px; cursor: pointer; }
+    button:hover { background: #e7ede7; }
+    .legend { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; color: #606861; font-size: 13px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    .count { text-align: center; font-size: 13px; color: #606861; }
+    .scale { display: inline-block; width: 180px; height: 12px; margin: 0 10px; vertical-align: middle; background: linear-gradient(to right, #e5f5e0, #a1d99b, #41ab5d, #006d2c); }
+    .heat-legend { text-align: center; color: #606861; font-size: 13px; margin: 25px 0; }
+    .pulse-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 20px 0; }
+    #pulse-match { max-width: 430px; width: 100%; }
+    #pulse-step { flex: 1; min-width: 150px; accent-color: #376a51; }
+    .pulse-key { font-size: 13px; color: #606861; margin: 15px 0; }
+    .pulse-key span { margin-right: 14px; white-space: nowrap; }
+    .pulse-key i { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: middle; }
+    .pulse-progress { height: 9px; background: #e1e5df; margin: 12px 0; }
+    #pulse-fill { height: 100%; width: 0; background: #376a51; }
+    #pulse-summary { font-weight: bold; color: #252a26; }
+    #pulse-details { font-size: 13px; color: #606861; }
+
+    @media (max-width: 600px) {
+      header { padding: 30px 18px; }
+      header h1 { font-size: 29px; }
+      main { padding: 0 18px; }
+      .card h2 { font-size: 19px; }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>The Anatomy of an IPL Chase</h1>
+  <p>When do cricket matches slip away? Explore how wickets, scoring pressure, and required run rates influence run chases across IPL seasons.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. How Has Chasing Success Changed Over Time?</h2>
+    <p>This chart shows the percentage of IPL matches won by teams batting second in each season. Hover over the points to explore the statistics.</p>
+    <div class="plot" id="line-box">
+      <svg id="line-chart" viewBox="0 0 900 420"></svg>
+      <div class="tip"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Does Scoring Pressure Affect a Chase?</h2>
+    <p>This scatterplot compares required run rate and wickets lost after 10 overs. Each point represents an IPL match. Green indicates successful chases, while brown indicates unsuccessful chases.</p>
+
+    <div class="controls">
+      <label>Filter by season:
+        <select id="season"><option value="all">All Seasons</option></select>
+      </label>
+      <div class="legend">
+        <span><span class="dot" style="background:#376a51"></span>Successful Chase</span>
+        <span><span class="dot" style="background:#b9714b"></span>Unsuccessful Chase</span>
+      </div>
+    </div>
+
+    <div class="plot" id="scatter-box">
+      <svg id="scatter-chart" viewBox="0 0 900 440"></svg>
+      <div class="tip"></div>
+    </div>
+    <p class="count" id="scatter-count"></p>
+  </section>
+
+  <section class="card">
+    <h2>3. Which Chase Situations Are the Most Difficult?</h2>
+    <p>This heatmap groups IPL chases by required run rate and wickets lost after 10 overs. Darker green cells represent higher historical chasing success rates. It uses the same season filter as the scatterplot.</p>
+
+    <div class="heat-legend">
+      0% Success <span class="scale"></span> 100% Success
+    </div>
+
+    <div class="plot" id="heat-box">
+      <svg id="heat-chart" viewBox="0 0 900 400"></svg>
+      <div class="tip"></div>
+    </div>
+    <p class="count" id="heat-count"></p>
+  </section>
+
+  <section class="card">
+    <h2>4. How Do Chases Progress Toward Different Outcomes?</h2>
+    <p>This Sankey diagram follows each chase from wickets lost in the first 6 overs to the required run rate at 10 overs and then to the result. Wider flows represent more matches. Hover over a flow or category to see the number of matches.</p>
+    <div class="plot" id="sankey-box">
+      <svg id="sankey-chart" viewBox="0 0 900 470"></svg>
+      <div class="tip"></div>
+    </div>
+    <p class="count" id="sankey-count"></p>
+  </section>
+
+  <section class="card">
+    <h2>5. Chase Pulse: How Does a Match Change Over Time?</h2>
+    <p>Choose an IPL match and follow its run chase over time. Each pulse represents one completed over. Larger and higher pulses indicate more runs, color shows required run rate pressure, and brown markers show wickets lost. Use Play to watch the chase develop.</p>
+
+    <div class="pulse-controls">
+      <label>Season:
+        <select id="pulse-season"></select>
+      </label>
+      <label>Match:
+        <select id="pulse-match"></select>
+      </label>
+    </div>
+
+    <div class="pulse-key">
+      <span><i style="background:#b9d8c2"></i>RRR below 6</span>
+      <span><i style="background:#5b9775"></i>RRR 6–9</span>
+      <span><i style="background:#d3a36e"></i>RRR 9–12</span>
+      <span><i style="background:#a85f4a"></i>RRR 12+</span>
+      <span><i style="background:#b9714b"></i>Wickets</span>
+    </div>
+
+    <div class="plot" id="pulse-box">
+      <svg id="pulse-chart" viewBox="0 0 900 340"></svg>
+      <div class="tip"></div>
+    </div>
+
+    <div class="pulse-controls">
+      <button id="pulse-play">Play Chase</button>
+      <button id="pulse-reset">Reset</button>
+      <input id="pulse-step" type="range" min="1" max="20" value="1" aria-label="Replay position">
+      <span id="pulse-over">Over 1</span>
+    </div>
+
+    <p id="pulse-summary"></p>
+    <div class="pulse-progress"><div id="pulse-fill"></div></div>
+    <p id="pulse-details"></p>
+    <p class="count">The replay uses completed-over checkpoints from the selected IPL match.</p>
+  </section>
+</main>
+
+<script>
+const W = 900;
+const green = "#376a51";
+const brown = "#b9714b";
+
+// Tooltip positioning
+function showTip(id, event, text) {
+  const box = document.getElementById(id);
+  const tip = box.querySelector(".tip");
+  const rect = box.getBoundingClientRect();
+
+  tip.textContent = text;
+  tip.style.display = "block";
+
+  const left = Math.max(0, Math.min(event.clientX - rect.left + 12, rect.width - tip.offsetWidth - 5));
+  const top = Math.max(0, event.clientY - rect.top - tip.offsetHeight - 10);
+
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+}
+
+function hideTip(id) {
+  document.querySelector(`#${id} .tip`).style.display = "none";
+}
+
+// Shared axes and grid
+function axes(svg, h, m, xAxis, yAxis, xLabel, yLabel) {
+  svg.append("g").attr("class", "axis")
+    .attr("transform", `translate(0,${h - m.bottom})`).call(xAxis);
+
+  svg.append("g").attr("class", "axis")
+    .attr("transform", `translate(${m.left},0)`).call(yAxis);
+
+  svg.append("text").attr("x", W / 2).attr("y", h - 12)
+    .attr("text-anchor", "middle").attr("fill", "#626b64").text(xLabel);
+
+  svg.append("text").attr("transform", "rotate(-90)")
+    .attr("x", -h / 2).attr("y", 20)
+    .attr("text-anchor", "middle").attr("fill", "#626b64").text(yLabel);
+}
+
+function grid(svg, y, m) {
+  svg.append("g").attr("transform", `translate(${m.left},0)`)
+    .call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.left - m.right)).tickFormat(""))
+    .call(g => g.select(".domain").remove())
+    .call(g => g.selectAll("line").attr("stroke", "#e1e5df"));
+}
+
+// Line chart
+function drawLine(matches) {
+  const svg = d3.select("#line-chart");
+  const h = 420, m = {top: 30, right: 30, bottom: 60, left: 75};
+
+  const years = d3.rollups(matches, group => ({
+    total: group.length,
+    wins: d3.sum(group, d => d.chase_success)
+  }), d => d.season)
+  .map(([year, stats]) => ({
+    year, ...stats, pct: stats.wins / stats.total * 100
+  }))
+  .sort((a, b) => a.year - b.year);
+
+  const x = d3.scaleLinear().domain(d3.extent(years, d => d.year)).range([m.left, W - m.right]);
+  const y = d3.scaleLinear().domain([0, 100]).range([h - m.bottom, m.top]);
+
+  grid(svg, y, m);
+  axes(svg, h, m,
+    d3.axisBottom(x).ticks(years.length).tickFormat(d3.format("d")),
+    d3.axisLeft(y).ticks(5).tickFormat(d => d + "%"),
+    "IPL Season", "Successful Chases (%)");
+
+  const line = d3.line().x(d => x(d.year)).y(d => y(d.pct));
+
+  svg.append("path").datum(years).attr("d", line)
+    .attr("fill", "none").attr("stroke", green).attr("stroke-width", 3);
+
+  svg.selectAll(".line-dot").data(years).join("circle")
+    .attr("class", "line-dot")
+    .attr("cx", d => x(d.year)).attr("cy", d => y(d.pct))
+    .attr("r", 6).attr("fill", green).attr("stroke", "white")
+    .style("cursor", "pointer")
+    .on("mouseenter", function() { d3.select(this).attr("r", 9); })
+    .on("mousemove", (event, d) => showTip("line-box", event,
+      `IPL ${d.year}\nMatches: ${d.total}\nSuccessful Chases: ${d.wins}\nSuccess Rate: ${d.pct.toFixed(1)}%`))
+    .on("mouseleave", function() {
+      d3.select(this).attr("r", 6);
+      hideTip("line-box");
+    });
+}
+
+// Scatterplot
+function drawScatter(rows, allRows) {
+  const svg = d3.select("#scatter-chart");
+  const h = 440, m = {top: 30, right: 35, bottom: 70, left: 75};
+  svg.selectAll("*").remove();
+
+  const maxRate = d3.max(allRows, d => d.required_run_rate) || 20;
+  const x = d3.scaleLinear().domain([0, maxRate]).nice().range([m.left, W - m.right]);
+  const y = d3.scaleLinear().domain([0, 10]).range([h - m.bottom, m.top]);
+
+  grid(svg, y, m);
+  axes(svg, h, m,
+    d3.axisBottom(x).ticks(10),
+    d3.axisLeft(y).tickValues(d3.range(0, 11)),
+    "Required Run Rate After 10 Overs", "Wickets Lost After 10 Overs");
+
+  svg.selectAll(".scatter-dot").data(rows).join("circle")
+    .attr("class", "scatter-dot")
+    .attr("cx", d => x(d.required_run_rate))
+    .attr("cy", d => y(d.wickets_lost))
+    .attr("r", 4.5)
+    .attr("fill", d => d.chase_success ? green : brown)
+    .attr("opacity", 0.55)
+    .style("cursor", "pointer")
+    .on("mouseenter", function() {
+      d3.select(this).attr("r", 8).attr("opacity", 1).raise();
+    })
+    .on("mousemove", (event, d) => showTip("scatter-box", event,
+      `${d.chasing_team}\nSeason: ${d.season}\nMatch ID: ${d.match_id}\nScore after 10 overs: ${d.runs}/${d.wickets_lost}\nRequired Run Rate: ${d.required_run_rate.toFixed(2)}\nResult: ${d.chase_success ? "Successful" : "Unsuccessful"} Chase`))
+    .on("mouseleave", function() {
+      d3.select(this).attr("r", 4.5).attr("opacity", 0.55);
+      hideTip("scatter-box");
+    });
+
+  d3.select("#scatter-count").text(`Showing ${rows.length} IPL chases at the 10-over mark.`);
+}
+
+// Heatmap
+function drawHeat(rows) {
+  const svg = d3.select("#heat-chart");
+  const h = 400, m = {top: 30, right: 35, bottom: 75, left: 100};
+  svg.selectAll("*").remove();
+
+  const rates = [
+    {name: "Below 6", lo: 0, hi: 6},
+    {name: "6–8", lo: 6, hi: 8},
+    {name: "8–10", lo: 8, hi: 10},
+    {name: "10–12", lo: 10, hi: 12},
+    {name: "12+", lo: 12, hi: Infinity}
+  ];
+
+  const wickets = [
+    {name: "0–1", lo: 0, hi: 2},
+    {name: "2–3", lo: 2, hi: 4},
+    {name: "4–5", lo: 4, hi: 6},
+    {name: "6–10", lo: 6, hi: 11}
+  ];
+
+  const cells = [];
+
+  for (const w of wickets) {
+    for (const r of rates) {
+      const group = rows.filter(d =>
+        d.wickets_lost >= w.lo && d.wickets_lost < w.hi &&
+        d.required_run_rate >= r.lo && d.required_run_rate < r.hi
+      );
+
+      const wins = d3.sum(group, d => d.chase_success);
+      cells.push({
+        w: w.name, r: r.name, total: group.length, wins,
+        pct: group.length ? wins / group.length : null
+      });
+    }
+  }
+
+  const x = d3.scaleBand().domain(rates.map(d => d.name))
+    .range([m.left, W - m.right]).padding(0.045);
+
+  const y = d3.scaleBand().domain(wickets.map(d => d.name))
+    .range([m.top, h - m.bottom]).padding(0.06);
+
+  svg.selectAll(".heat-cell").data(cells).join("rect")
+    .attr("class", "heat-cell")
+    .attr("x", d => x(d.r)).attr("y", d => y(d.w))
+    .attr("width", x.bandwidth()).attr("height", y.bandwidth())
+    .attr("fill", d => d.pct === null ? "#edf1ec" : d3.interpolateGreens(0.15 + d.pct * 0.8))
+    .style("cursor", "pointer")
+    .on("mouseenter", function() {
+      d3.select(this).attr("stroke", "#252a26").attr("stroke-width", 2);
+    })
+    .on("mousemove", (event, d) => showTip("heat-box", event,
+      `Wickets Lost: ${d.w}\nRequired Run Rate: ${d.r}\nMatches: ${d.total}\nSuccessful Chases: ${d.wins}\nSuccess Rate: ${d.pct === null ? "No matches" : (d.pct * 100).toFixed(1) + "%"}${d.total > 0 && d.total < 10 ? "\nSmall sample size" : ""}`))
+    .on("mouseleave", function() {
+      d3.select(this).attr("stroke", "none");
+      hideTip("heat-box");
+    });
+
+  // Keep labels above cells when hovering.
+  const labels = svg.selectAll(".cell-text").data(cells).join("g")
+    .attr("class", "cell-text")
+    .attr("transform", d => `translate(${x(d.r) + x.bandwidth()/2},${y(d.w) + y.bandwidth()/2})`)
+    .style("pointer-events", "none");
+
+  labels.append("text").attr("text-anchor", "middle")
+    .attr("y", -3).attr("font-size", 19).attr("font-weight", "bold")
+    .attr("fill", d => d.pct !== null && d.pct > 0.5 ? "white" : "#252a26")
+    .text(d => d.pct === null ? "—" : Math.round(d.pct * 100) + "%");
+
+  labels.append("text").attr("text-anchor", "middle")
+    .attr("y", 18).attr("font-size", 12)
+    .attr("fill", d => d.pct !== null && d.pct > 0.5 ? "#e5f5e0" : "#606861")
+    .text(d => `${d.total} matches`);
+
+  svg.append("g").attr("class", "axis")
+    .attr("transform", `translate(0,${h - m.bottom})`)
+    .call(d3.axisBottom(x).tickSize(0))
+    .call(g => g.select(".domain").remove());
+
+  svg.append("g").attr("class", "axis")
+    .attr("transform", `translate(${m.left},0)`)
+    .call(d3.axisLeft(y).tickSize(0))
+    .call(g => g.select(".domain").remove());
+
+  svg.append("text").attr("x", W/2).attr("y", h - 15)
+    .attr("text-anchor", "middle").attr("fill", "#626b64")
+    .text("Required Run Rate After 10 Overs");
+
+  svg.append("text").attr("transform", "rotate(-90)")
+    .attr("x", -h/2).attr("y", 20)
+    .attr("text-anchor", "middle").attr("fill", "#626b64")
+    .text("Wickets Lost After 10 Overs");
+
+  d3.select("#heat-count").text(`Based on ${rows.length} IPL chases at the 10-over mark.`);
+}
+
+// Sankey diagram
+function drawSankey(data) {
+  const svg = d3.select("#sankey-chart");
+  const sixOvers = new Map(data.filter(d => d.overs_completed === 6)
+    .map(d => [d.match_id, d]));
+  const tenOvers = data.filter(d => d.overs_completed === 10 &&
+    sixOvers.has(d.match_id) && Number.isFinite(d.required_run_rate));
+
+  const nodes = [
+    {id: "w1", label: "0–1 wickets"}, {id: "w2", label: "2–3 wickets"},
+    {id: "w3", label: "4+ wickets"}, {id: "r1", label: "RRR below 8"},
+    {id: "r2", label: "RRR 8–12"}, {id: "r3", label: "RRR 12+"},
+    {id: "win", label: "Won"}, {id: "loss", label: "Lost"}
+  ];
+  const links = [];
+
+  function addLink(source, target) {
+    const link = links.find(d => d.source === source && d.target === target);
+    if (link) link.value++;
+    else links.push({source, target, value: 1});
+  }
+
+  // Count transitions between stages.
+  tenOvers.forEach(d => {
+    const earlyWickets = sixOvers.get(d.match_id).wickets_lost;
+    const first = earlyWickets <= 1 ? "w1" : earlyWickets <= 3 ? "w2" : "w3";
+    const second = d.required_run_rate < 8 ? "r1" : d.required_run_rate < 12 ? "r2" : "r3";
+    const result = d.chase_success ? "win" : "loss";
+    addLink(first, second);
+    addLink(second, result);
+  });
+
+  if (!tenOvers.length) {
+    d3.select("#sankey-count").text("No matches available for this diagram.");
+    return;
+  }
+
+  const layout = d3.sankey().nodeId(d => d.id).nodeWidth(17)
+    .nodePadding(20).extent([[90, 65], [810, 420]]);
+  const graph = layout({nodes: nodes.map(d => ({...d})), links: links.map(d => ({...d}))});
+
+  const headings = [
+    {x: 100, text: "Powerplay wickets"},
+    {x: 450, text: "Required run rate at 10 overs"},
+    {x: 800, text: "Final result"}
+  ];
+  svg.selectAll(".stage").data(headings).join("text")
+    .attr("class", "stage").attr("x", d => d.x).attr("y", 30)
+    .attr("text-anchor", "middle").attr("font-size", 14)
+    .attr("fill", "#252a26").text(d => d.text);
+
+  svg.selectAll(".flow").data(graph.links).join("path")
+    .attr("class", "flow").attr("d", d3.sankeyLinkHorizontal())
+    .attr("fill", "none")
+    .attr("stroke", d => d.target.id === "win" ? green : d.target.id === "loss" ? brown : "#98aaa0")
+    .attr("stroke-width", d => Math.max(1, d.width)).attr("stroke-opacity", 0.45)
+    .style("cursor", "pointer")
+    .on("mouseenter", function() { d3.select(this).attr("stroke-opacity", 0.8); })
+    .on("mousemove", (event, d) => showTip("sankey-box", event,
+      `${d.source.label} → ${d.target.label}\nMatches: ${d.value}`))
+    .on("mouseleave", function() {
+      d3.select(this).attr("stroke-opacity", 0.45); hideTip("sankey-box");
+    });
+
+  svg.selectAll(".node").data(graph.nodes).join("rect")
+    .attr("class", "node").attr("x", d => d.x0).attr("y", d => d.y0)
+    .attr("width", d => d.x1 - d.x0).attr("height", d => d.y1 - d.y0)
+    .attr("fill", d => d.id === "win" ? green : d.id === "loss" ? brown : "#607d6b")
+    .style("cursor", "pointer")
+    .on("mousemove", (event, d) => showTip("sankey-box", event,
+      `${d.label}\nMatches: ${d.value}`))
+    .on("mouseleave", () => hideTip("sankey-box"));
+
+  svg.selectAll(".node-label").data(graph.nodes).join("text")
+    .attr("class", "node-label").attr("x", d => d.x0 < 110 ? d.x1 + 7 : d.x0 - 7)
+    .attr("y", d => (d.y0 + d.y1) / 2).attr("dy", "0.35em")
+    .attr("text-anchor", d => d.x0 < 110 ? "start" : "end")
+    .attr("font-size", 12).attr("fill", "#252a26")
+    .style("pointer-events", "none").text(d => d.label);
+
+  d3.select("#sankey-count").text(`Showing ${tenOvers.length} IPL chases across three stages.`);
+}
+
+// Chase Pulse
+function initPulse(matches, data) {
+  const svg = d3.select("#pulse-chart");
+  const seasonSelect = d3.select("#pulse-season");
+  const matchSelect = d3.select("#pulse-match");
+  const slider = d3.select("#pulse-step");
+  const playButton = d3.select("#pulse-play");
+
+  const grouped = d3.group(data, d => String(d.match_id));
+  const available = matches.filter(m => grouped.has(String(m.match_id)));
+  const years = [...new Set(available.map(m => m.season))].sort((a, b) => b - a);
+
+  let selectedMatch = null;
+  let overs = [];
+  let currentOver = 1;
+  let timer = null;
+  let lineGenerator = null;
+
+  function stop() {
+    if (timer !== null) clearInterval(timer);
+    timer = null;
+    playButton.text("Play Chase");
+  }
+
+  function pressureColor(d) {
+    if (d.balls_remaining === 0 && d.runs_needed > 0) return "#a85f4a";
+    if (d.required_run_rate < 6) return "#b9d8c2";
+    if (d.required_run_rate < 9) return "#5b9775";
+    if (d.required_run_rate < 12) return "#d3a36e";
+    return "#a85f4a";
+  }
+
+  function rateText(d) {
+    if (d.balls_remaining === 0 && d.runs_needed > 0) return "Overs finished";
+    return d.required_run_rate.toFixed(2);
+  }
+
+  function setStep(step) {
+    if (!overs.length) return;
+
+    currentOver = step;
+    const visible = overs.filter(d => d.overs_completed <= step);
+    const current = visible[visible.length - 1] || overs[0];
+
+    svg.select(".pulse-line").datum(visible).attr("d", lineGenerator);
+    svg.selectAll(".pulse-dot")
+      .attr("opacity", d => d.overs_completed <= step ? 1 : 0.15)
+      .attr("stroke-width", d => d.overs_completed === current.overs_completed ? 3 : 1.5);
+
+    svg.selectAll(".pulse-wicket")
+      .attr("opacity", d => d.overs_completed <= step ? 1 : 0.15);
+
+    svg.select(".pulse-cursor")
+      .attr("x1", d3.scaleLinear().domain([1, 20]).range([65, 850])(current.overs_completed))
+      .attr("x2", d3.scaleLinear().domain([1, 20]).range([65, 850])(current.overs_completed));
+
+    slider.property("value", current.overs_completed);
+    d3.select("#pulse-over").text(`Over ${current.overs_completed}`);
+
+    d3.select("#pulse-summary")
+      .text(`${selectedMatch.chasing_team}: ${current.runs}/${current.wickets_lost} after ${current.overs_completed} overs`);
+
+    d3.select("#pulse-details")
+      .text(`Target: ${selectedMatch.target} | Runs needed: ${current.runs_needed} | Required run rate: ${rateText(current)} | Match result: ${selectedMatch.chase_success ? "Won" : "Lost"}`);
+
+    const progress = Math.min(100, current.runs / selectedMatch.target * 100);
+    d3.select("#pulse-fill").style("width", progress + "%");
+  }
+
+  function drawMatch(match) {
+    stop();
+    selectedMatch = match;
+    overs = (grouped.get(String(match.match_id)) || [])
+      .slice().sort((a, b) => a.overs_completed - b.overs_completed);
+
+    svg.selectAll("*").remove();
+    if (!overs.length) return;
+
+    const x = d3.scaleLinear().domain([1, 20]).range([65, 850]);
+    const maxRuns = Math.max(24, d3.max(overs, d => d.over_runs));
+    const y = d3.scaleLinear().domain([0, maxRuns]).range([235, 65]);
+
+    slider.attr("min", overs[0].overs_completed)
+      .attr("max", overs[overs.length - 1].overs_completed);
+
+    svg.append("g").attr("class", "axis")
+      .attr("transform", "translate(0,270)")
+      .call(d3.axisBottom(x).tickValues(d3.range(1, 21)).tickFormat(d3.format("d")));
+
+    svg.append("g").attr("class", "axis")
+      .attr("transform", "translate(55,0)")
+      .call(d3.axisLeft(y).ticks(5));
+
+    svg.append("text").attr("x", 450).attr("y", 325)
+      .attr("text-anchor", "middle").attr("fill", "#626b64").text("Over number");
+
+    svg.append("text").attr("transform", "rotate(-90)")
+      .attr("x", -150).attr("y", 16)
+      .attr("text-anchor", "middle").attr("fill", "#626b64").text("Runs in over");
+
+    svg.append("g").attr("transform", "translate(55,0)")
+      .call(d3.axisLeft(y).ticks(5).tickSize(-795).tickFormat(""))
+      .call(g => g.select(".domain").remove())
+      .call(g => g.selectAll("line").attr("stroke", "#e1e5df"));
+
+    lineGenerator = d3.line()
+      .x(d => x(d.overs_completed))
+      .y(d => y(d.over_runs))
+      .curve(d3.curveMonotoneX);
+
+    svg.append("line").attr("class", "pulse-cursor")
+      .attr("y1", 45).attr("y2", 270)
+      .attr("stroke", "#252a26").attr("stroke-dasharray", "4 5")
+      .attr("opacity", 0.5);
+
+    svg.append("path").attr("class", "pulse-line")
+      .attr("fill", "none").attr("stroke", green).attr("stroke-width", 2);
+
+    svg.selectAll(".pulse-wicket").data(overs.filter(d => d.over_wickets > 0))
+      .join("rect").attr("class", "pulse-wicket")
+      .attr("x", d => x(d.overs_completed) - 5)
+      .attr("y", d => 255 - d.over_wickets * 8)
+      .attr("width", 10).attr("height", d => d.over_wickets * 8)
+      .attr("fill", brown);
+
+    svg.selectAll(".pulse-dot").data(overs).join("circle")
+      .attr("class", "pulse-dot")
+      .attr("cx", d => x(d.overs_completed))
+      .attr("cy", d => y(d.over_runs))
+      .attr("r", d => 5 + Math.sqrt(d.over_runs) * 2.4)
+      .attr("fill", pressureColor)
+      .attr("stroke", "#fafaf8")
+      .attr("stroke-width", 1.5)
+      .style("cursor", "pointer")
+      .on("mousemove", (event, d) => showTip("pulse-box", event,
+        `Over ${d.overs_completed}\nRuns this over: ${d.over_runs}\nWickets this over: ${d.over_wickets}\nScore: ${d.runs}/${d.wickets_lost}\nRuns needed: ${d.runs_needed}\nRequired run rate: ${rateText(d)}`))
+      .on("mouseleave", () => hideTip("pulse-box"))
+      .on("click", (event, d) => {
+        stop();
+        setStep(d.overs_completed);
+      });
+
+    setStep(overs[0].overs_completed);
+  }
+
+  function updateMatchList() {
+    const year = Number(seasonSelect.property("value"));
+    const choices = available.filter(m => m.season === year);
+
+    matchSelect.selectAll("option").data(choices).join("option")
+      .attr("value", d => String(d.match_id))
+      .text(d => `${d.chasing_team} | Target ${d.target} | ${d.chase_success ? "Won" : "Lost"} (${d.match_id})`);
+
+    const choice = choices.find(m =>
+      m.chase_success === 1 &&
+      grouped.get(String(m.match_id)).length >= 17
+    ) || choices[0];
+
+    if (choice) {
+      matchSelect.property("value", String(choice.match_id));
+      drawMatch(choice);
+    }
+  }
+
+  seasonSelect.selectAll("option").data(years).join("option")
+    .attr("value", d => d).text(d => d);
+
+  seasonSelect.property("value", years[0]);
+  seasonSelect.on("change", updateMatchList);
+
+  matchSelect.on("change", () => {
+    const match = available.find(m =>
+      String(m.match_id) === matchSelect.property("value")
+    );
+    if (match) drawMatch(match);
+  });
+
+  slider.on("input", function() {
+    stop();
+    setStep(+this.value);
+  });
+
+  playButton.on("click", function() {
+    if (timer !== null) {
+      stop();
+      return;
+    }
+
+    const steps = overs.map(d => d.overs_completed);
+    if (currentOver >= steps[steps.length - 1]) setStep(steps[0]);
+
+    playButton.text("Pause");
+
+    timer = setInterval(() => {
+      const next = steps.find(n => n > currentOver);
+      if (next === undefined) {
+        stop();
+        return;
+      }
+      setStep(next);
+      if (next === steps[steps.length - 1]) stop();
+    }, 700);
+  });
+
+  d3.select("#pulse-reset").on("click", () => {
+    stop();
+    if (overs.length) setStep(overs[0].overs_completed);
+  });
+
+  updateMatchList();
+}
+
+// Load both CSV files
+async function start() {
+  const [matches, data] = await Promise.all([
+    d3.csv("processed_data/matches.csv", d3.autoType),
+    d3.csv("processed_data/chase_checkpoints.csv", d3.autoType)
+  ]);
+
+  drawLine(matches);
+  drawSankey(data);
+  initPulse(matches, data);
+
+  const snapshots = data.filter(d =>
+    d.overs_completed === 10 &&
+    Number.isFinite(d.required_run_rate) &&
+    Number.isFinite(d.wickets_lost)
+  );
+
+  const seasonList = [...new Set(snapshots.map(d => d.season))].sort((a, b) => a - b);
+  const dropdown = d3.select("#season");
+
+  dropdown.selectAll("option.year").data(seasonList).join("option")
+    .attr("class", "year").attr("value", d => d).text(d => d);
+
+  function update() {
+    const selected = dropdown.property("value");
+    const rows = selected === "all" ? snapshots :
+      snapshots.filter(d => String(d.season) === selected);
+
+    drawScatter(rows, snapshots);
+    drawHeat(rows);
+  }
+
+  dropdown.on("change", update);
+  update();
+}
+
+start().catch(error => {
+  console.error(error);
+  alert("Could not load the IPL data. Check Live Server and the CSV files.");
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,4 @@
+.DS_Store
+ipl_json/
+__pycache__/
+*.pyc
